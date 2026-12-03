@@ -40,7 +40,7 @@ GUIA_GITHUB_WINDOWS.md
 ### Instalación en Windows / PowerShell
 
 ```powershell
-cd "C:\ruta\donde\descomprimiste\reconstruccion_tc_submuestreo_github"
+cd "C:\ruta\Reconstruccion-TC-submuestreo-angular"
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
