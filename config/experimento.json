@@ -1,0 +1,17 @@
+{
+  "datos": "TC de tórax LIDC-IDRI, cortes 2D",
+  "normalizacion_hu": [-1000, 1000],
+  "ventana_pulmonar": {"centro_hu": -600, "ancho_hu": 1500},
+  "lado_imagen_experimento_original": 512,
+  "geometria_sintetica": "haz paralelo, angulos uniformes en [0, 180) grados",
+  "espaciado_detector_px": 1.0,
+  "numero_detectores": "ceil(sqrt(2) * lado)",
+  "fbp": {"backend": "ASTRA CPU", "filtro": "ram-lak"},
+  "vistas_originales": [10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 120, 150, 180],
+  "vistas_extensiones": [240, 360, 540, 720, 900],
+  "cs_tv": {"regularizador": "TV suavizada", "lambda_reportada_en_muestra": 0.000005, "iteraciones_demo": 40, "nota": "El CS modular es una implementación alternativa de referencia; el histórico debe recuperarse del notebook original."},
+  "unet_nueva": {"entrada": "FBP clip[0,1] y canal n/180", "pérdida_demo": "MSE", "nota": "No corresponde a la arquitectura/checkpoint histórico. La inferencia original requiere legacy/adaptador_unet_original.py y notebook fuente."},
+  "validacion_historica": {"cortes": 152, "niveles": 13, "hipotesis_escala_npz": 0.5},
+  "evaluacion_ampliada": {"pacientes": 9, "niveles": 18},
+  "advertencia": "Las vistas simuladas no implican dosis clínica determinada; PSNR/SSIM no constituyen validación diagnóstica."
+}
