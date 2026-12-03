@@ -1,0 +1,266 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{dblfloatfix}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{1pt}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{csquotes}
+\usepackage[hidelinks]{hyperref}
+\usepackage[backend=biber,style=ieee,sorting=none,maxbibnames=6]{biblatex}
+\addbibresource{referencias.bib}
+\AtBeginBibliography{\footnotesize\setlength{\bibitemsep}{0pt}\setlength{\bibparsep}{0pt}}
+\graphicspath{{figuras/}}
+\renewcommand{\figurename}{Fig.}
+\renewcommand{\tablename}{Tabla}
+\begin{document}
+\title{Evaluación de técnicas de Compressed Sensing y Deep Learning para la reconstrucción de imágenes TC bajo condiciones de submuestreo angular, orientada a la preservación de información anatómica}
+\author{\IEEEauthorblockN{Catalina Isabel Jeria Chandía}
+\IEEEauthorblockA{Ingeniería Civil Biomédica\\Universidad de Valparaíso, Chile\\CBM423 -- Procesamiento Digital de Imágenes Médicas}}
+\maketitle
+
+\begin{abstract}
+El submuestreo angular en tomografía computarizada (TC) reduce la información disponible para resolver el problema inverso de reconstrucción, lo que favorece la aparición de artefactos y puede comprometer estructuras anatómicas pequeñas; en este estudio se compararon Compressed Sensing con regularización de variación total (CS+TV) y una red U-Net aplicada sobre imágenes obtenidas mediante retroproyección filtrada (FBP), utilizando proyecciones sintéticas generadas a partir de cortes torácicos LIDC-IDRI. Se consideraron 13 niveles entre 10 y 180 vistas y se analizaron los resultados globales de 152 cortes de validación mediante PSNR y SSIM, complementados con una inspección visual de regiones que contienen nódulos; con 10 vistas la U-Net obtuvo 28,95 dB de PSNR frente a 28,80 dB para CS+TV, mientras que con 180 vistas CS+TV alcanzó 46,01 dB frente a 43,93 dB para U-Net. Los resultados muestran que la comparación depende del nivel angular y de la medida utilizada, sin que la similitud global sea suficiente para demostrar preservación diagnóstica; asimismo, al tratarse de sinogramas simulados en geometría paralela, las conclusiones no representan mediciones de dosis ni validación clínica.
+\end{abstract}
+\begin{IEEEkeywords}
+Tomografía computarizada, submuestreo angular, Compressed Sensing, variación total, U-Net, PSNR, SSIM, LIDC-IDRI.
+\end{IEEEkeywords}
+
+\section{Introducción}
+La tomografía computarizada permite reconstruir la distribución de atenuación de los tejidos mediante mediciones obtenidas desde distintas orientaciones, por lo que la cantidad y distribución de las proyecciones condicionan la estabilidad del problema inverso y, cuando las vistas disponibles son escasas, los métodos analíticos clásicos pueden producir artefactos lineales que dificultan distinguir estructuras de bajo tamaño o contraste \cite{Kudo2013}. Este escenario, conocido como submuestreo angular o \emph{sparse-view CT}, ha motivado la investigación de métodos capaces de incorporar información previa sobre la imagen o aprender regularidades a partir de datos de entrenamiento, con el propósito de mejorar la reconstrucción bajo mediciones incompletas.
+
+Entre las alternativas estudiadas se encuentran la regularización de variación total, que favorece la conservación de discontinuidades relevantes al penalizar la variabilidad espacial del gradiente, y los modelos convolucionales, que aprenden relaciones entre imágenes degradadas e imágenes de referencia; no obstante, la disminución de artefactos o el aumento de una métrica global no garantizan que los bordes de un nódulo, vasos finos o pequeñas estructuras anatómicas mantengan su morfología original \cite{Ritschl2011,Bao2019,Koetzier2023}. De esta dificultad surge la pregunta que orienta el proyecto: cómo cambia la fidelidad anatómica al disminuir el número de vistas y qué diferencias presentan CS+TV y U-Net bajo condiciones angulares equivalentes.
+
+En el contexto clínico actual existen soluciones comerciales de reconstrucción por aprendizaje profundo, como TrueFidelity DL, AiCE y Precise Image, cuya existencia confirma el interés tecnológico en la reconstrucción aprendida; estas implementaciones no se incluyen como métodos experimentales del presente trabajo y no deben considerarse equivalentes a la arquitectura U-Net evaluada aquí \cite{GE_TrueFidelity,Canon_AiCE,Philips_Precise}.
+
+El objetivo general consiste en evaluar y comparar ambas estrategias de reconstrucción a partir de cortes torácicos LIDC-IDRI, utilizando FBP como referencia metodológica y examinando resultados cuantitativos junto con regiones de interés; para ello se simulan sinogramas mediante la transformada de Radon a partir de imágenes DICOM previamente reconstruidas, por lo que el estudio analiza disponibilidad de información angular y no permite inferir una reducción efectiva de dosis en un sistema clínico.
+
+\section{Datos y preprocesamiento}
+\subsection{Base de datos y selección experimental}
+Se utilizó LIDC-IDRI, colección pública de tomografías torácicas y anotaciones radiológicas de nódulos distribuida por The Cancer Imaging Archive \cite{Armato2011,TCIA_LIDC}; el inventario local construido durante el proyecto registró 240.834 archivos DICOM correspondientes a 1.015 series de TC y 1.007 pacientes, cifras que describen los datos efectivamente disponibles en el equipo y no deben interpretarse como el número total de estudios del repositorio público. A partir de esta colección se organizaron 2.435 cortes para la experimentación, distribuidos en 2.130 imágenes de entrenamiento, 152 de validación y 153 de prueba, separando las particiones por paciente para evitar que cortes de un mismo sujeto aparecieran simultáneamente en entrenamiento y evaluación.
+
+\begin{table}[!t]
+\caption{Inventario local y partición experimental}
+\label{tab:datos}\centering\footnotesize
+\begin{tabular}{lr}\toprule
+Concepto & Cantidad \\\midrule
+Archivos DICOM de TC locales & 240.834 \\
+Series TC locales & 1.015 \\
+Pacientes del inventario local & 1.007 \\
+Cortes experimentales seleccionados & 2.435 \\
+Entrenamiento & 2.130 \\
+Validación & 152 \\
+Prueba & 153 \\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Lectura DICOM, unidades HU y normalización}
+Antes del procesamiento se inspeccionaron identificadores de serie y de corte, orientación, espaciado de píxel y atributos de reescalamiento, considerando además el orden anatómico de los cortes según su información espacial; posteriormente, los valores almacenados se convirtieron a unidades Hounsfield mediante la pendiente y el intercepto del archivo DICOM:
+\begin{equation}
+HU=PV\cdot\mathrm{RescaleSlope}+\mathrm{RescaleIntercept},
+\label{eq:hu}
+\end{equation}
+donde $PV$ representa el valor de píxel almacenado. Para la inspección de los pulmones se utilizó una ventana de centro $-600$ HU y ancho 1.500 HU, diferenciando esta transformación de visualización de la normalización utilizada para alimentar los algoritmos y calcular indicadores de desempeño; esta distinción resulta necesaria porque durante el desarrollo existieron versiones de procesamiento con diferentes intervalos de intensidad, de modo que sus resultados no son directamente intercambiables si no comparten el mismo rango dinámico.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.76\columnwidth,keepaspectratio]{01_HU_original_real.png}
+\caption{Imagen torácica expresada en unidades Hounsfield (HU) después de aplicar los parámetros DICOM.}
+\label{fig:preproc}
+\end{figure}
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.76\columnwidth,keepaspectratio]{02_Ventana_pulmonar_real.png}
+\caption{Ventana pulmonar utilizada para visualizar el mismo corte torácico, independiente de la escala empleada para evaluar las reconstrucciones.}
+\label{fig:ventana}
+\end{figure}
+
+
+Las dos representaciones de las Figs.~\ref{fig:preproc} y \ref{fig:ventana} corresponden al mismo corte y, por tanto, muestran una diferencia de representación y no una modificación de la anatomía. La conversión a HU permite utilizar la información de reescalamiento incluida en DICOM, mientras que el ajuste de ventana facilita inspeccionar los pulmones sin cambiar la imagen de referencia de las reconstrucciones. Para calcular PSNR y SSIM se mantiene una normalización numérica común entre la referencia y cada resultado, aplicada de forma consistente para todas las cantidades de vistas; de este modo, el contraste elegido para ilustrar las imágenes no interviene en la comparación cuantitativa y las diferencias observadas pueden examinarse en función del método de reconstrucción y de la información angular disponible.
+
+\section{Modelo matemático y métodos de reconstrucción}
+\subsection{Proyecciones sintéticas y FBP}
+Bajo una aproximación monoenergética idealizada, la ley de Beer--Lambert permite expresar la disminución de intensidad de rayos X a lo largo de una trayectoria $L$ como
+\begin{equation}
+I=I_0\exp\left(-\int_L\mu(\mathbf r)\,d\ell\right),
+\end{equation}
+donde $\mu$ corresponde al coeficiente de atenuación y $I_0$ a la intensidad incidente; después de aplicar una transformación logarítmica, las mediciones se relacionan con integrales de línea que, en geometría paralela, se representan mediante la transformada de Radon:
+\begin{equation}
+p(\theta,s)=\iint \mu(x,y)\,\delta(s-x\cos\theta-y\sin\theta)\,dx\,dy.
+\label{eq:radon}
+\end{equation}
+Su discretización conduce al modelo $\mathbf b=A\mathbf x+\boldsymbol\eta$, en el que $A$ es el operador de proyección y $\mathbf b$ reúne las mediciones disponibles; en la simulación principal las proyecciones fueron obtenidas digitalmente desde las imágenes de referencia, sin modelar explícitamente estadísticas de ruido fotónico, dispersión o endurecimiento del haz.
+
+Para cada corte se generaron 13 condiciones angulares, manteniendo la misma imagen de partida y modificando solamente el número de orientaciones distribuidas entre $0^\circ$ y $180^\circ$:
+\begin{equation}
+N_\theta\in\{10,15,20,30,40,50,60,70,80,90,120,150,180\}.
+\label{eq:niveles}
+\end{equation}
+La retroproyección filtrada (FBP) se empleó para caracterizar el deterioro asociado al submuestreo y obtener las imágenes iniciales para la red neuronal, combinando el filtrado de las proyecciones con su retroproyección sobre el dominio de la imagen:
+\begin{equation}
+\widehat\mu_{\mathrm{FBP}}(x,y)=\int_0^\pi(p_\theta*h)(x\cos\theta+y\sin\theta)\,d\theta,
+\end{equation}
+donde $h$ representa el filtro rampa; en los primeros experimentos también se exploró SART con regularización TV, cuya función consistió en evaluar la reducción de artefactos mediante un enfoque iterativo antes de consolidar la comparación central entre CS+TV y U-Net.
+
+\begin{figure}[!tbp]\centering
+\includegraphics[width=0.97\columnwidth]{flujo_metodologico.pdf}
+\caption{Etapas del flujo experimental, desde la imagen DICOM hasta las reconstrucciones y su evaluación; esquema metodológico de elaboración propia.}\label{fig:flujo}
+\end{figure}
+
+
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\columnwidth,keepaspectratio]{comparacion_fbp_columna.png}
+\caption{Retroproyección filtrada (FBP) sobre un mismo corte torácico, con referencia y reconstrucciones de 10, 90 y 180 proyecciones.}
+\label{fig:tres_metodos}
+\end{figure}
+
+\subsection{Compressed Sensing y regularización TV}
+La primera estrategia avanzada recupera una estimación de la imagen imponiendo simultáneamente consistencia con las proyecciones disponibles y una penalización sobre las variaciones locales, planteamiento que puede expresarse como
+\begin{equation}
+\widehat{\mathbf x}=\arg\min_{\mathbf x}\left\{\frac12\|A\mathbf x-\mathbf b\|_2^2+\lambda\,TV(\mathbf x)\right\},
+\label{eq:cs}
+\end{equation}
+donde el primer término cuantifica el desacuerdo con el sinograma y el segundo introduce regularización espacial, mientras que el parámetro $\lambda$ determina el compromiso entre ambos objetivos. En su forma isotrópica suavizada, la variación total puede aproximarse mediante
+\begin{equation}
+TV(\mathbf x)=\sum_{i,j}\sqrt{(D_x\mathbf x)_{ij}^2+(D_y\mathbf x)_{ij}^2+\varepsilon^2},
+\end{equation}
+siendo $D_x$ y $D_y$ operadores de diferencias finitas; esta elección permite reducir estrías y conservar ciertas transiciones de intensidad, aunque una regularización excesiva puede atenuar vasos finos, texturas o bordes de nódulos \cite{Ritschl2011}. Las variantes iniciales SART+TV y las reimplementaciones modulares deben distinguirse de las ejecuciones históricas de CS al interpretar los resultados, puesto que no son equivalentes sin verificar operador, escala, condiciones iniciales y criterios de optimización.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\columnwidth,keepaspectratio]{comparacion_cs_tv_columna.png}
+\caption{Reconstrucciones CS+TV del mismo corte para 10, 90 y 180 vistas, junto con la referencia original.}
+\label{fig:comparacion_cs}
+\end{figure}
+
+\subsection{Reconstrucción mediante Deep Learning}
+La segunda estrategia utiliza una arquitectura U-Net de codificador y decodificador con conexiones de salto, inspirada en \cite{Ronneberger2015}, para transformar una reconstrucción FBP afectada por el submuestreo en una estimación cercana a la referencia; en la versión modular publicada se utilizan dos canales de entrada, correspondientes a la imagen FBP y a la proporción $N_\theta/180$, mientras que la salida representa una corrección residual sobre la reconstrucción inicial. Esta implementación reúne 488.561 parámetros entrenables y dispone de procedimientos separados para entrenamiento e inferencia, aunque la identidad exacta entre dicha versión y el \emph{checkpoint} histórico debe confirmarse antes de atribuirle todos los resultados registrados.
+
+El entrenamiento supervisado establece una relación estadística entre la imagen degradada y la referencia, lo que permite recuperar patrones aprendidos de la distribución de entrenamiento, pero también introduce dependencia respecto de dicha distribución y riesgo de modificar detalles anatómicos que no estén suficientemente representados; por ello, una apariencia más uniforme no puede considerarse por sí misma equivalente a una reconstrucción anatómicamente fiel \cite{Koetzier2023}. El entrenamiento exploratorio documentado en los materiales iniciales utilizó un subconjunto reducido de ocho pacientes para entrenamiento y dos para validación, con un punto de control de la época 10, por lo que la capacidad de generalización debe interpretarse con cautela.
+
+\begin{figure}[!tbp]\centering
+\includegraphics[width=0.97\columnwidth]{esquema_unet.pdf}
+\caption{Esquema conceptual de la U-Net residual de dos canales implementada en el repositorio.}\label{fig:unet}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\columnwidth,keepaspectratio]{comparacion_unet_columna.png}
+\caption{Reconstrucciones mediante U-Net del mismo corte para 10, 90 y 180 vistas, en comparación con la referencia.}
+\label{fig:comparacion_unet}
+\end{figure}
+
+\section{Implementación y metodología experimental}
+El procesamiento se desarrolló en Python mediante módulos de lectura DICOM, manipulación matricial, proyección y retroproyección, optimización iterativa, modelos convolucionales y análisis de resultados, incluyendo implementaciones con la biblioteca ASTRA para operaciones tomográficas \cite{VanAarle2016}; la estructura del repositorio separa los componentes reutilizables en \texttt{src/}, las ejecuciones en \texttt{scripts/}, los cuadernos de experimentación en \texttt{notebooks/} y los antecedentes en \texttt{legacy/}, manteniendo identificadores de paciente y \texttt{SOPInstanceUID} para asociar cada reconstrucción con su corte de referencia. Los datos intermedios se conservaron en archivos NPZ y los resultados agregados en tablas CSV, facilitando la trazabilidad por nivel angular sin incorporar al repositorio los DICOM y las salidas voluminosas.
+
+La evaluación cuantitativa principal comprende 152 cortes de validación y 13 niveles de proyecciones, equivalentes a 1.976 combinaciones corte--nivel por método si se dispone del conjunto completo; para evitar comparaciones inconsistentes, la referencia y las reconstrucciones se deben expresar bajo la misma convención de escala y con un rango dinámico común. Las medidas finales empleadas fueron el índice de similitud estructural (SSIM) y la relación señal-ruido pico (PSNR), de modo que la similitud global se describe mediante la expresión
+\begin{equation}
+\mathrm{PSNR}=10\log_{10}\left(\frac{R^2}{\mathrm{MSE}}\right),\quad
+\mathrm{MSE}=\frac{1}{M}\sum_{k=1}^M(x_k-\widehat x_k)^2,
+\end{equation}
+donde $M$ es el número de píxeles y $R$ corresponde al rango dinámico empleado de manera consistente; SSIM, por su parte, compara información local de luminancia, contraste y estructura \cite{Wang2004}, aportando una medida complementaria sin constituir una prueba de fidelidad diagnóstica.
+
+La evaluación anatómica se complementó con una inspección visual de regiones de interés (ROI) que contenían nódulos de LIDC-IDRI, manteniendo fijas las coordenadas del recorte para cada método y nivel angular; el catálogo experimental mencionado en la presentación registró 202 cortes anotados pertenecientes a 183 pacientes y 12 cortes de validación con reconstrucciones disponibles para la revisión, aunque el análisis no incorporó todavía una comparación completa con contornos consensuados, lo que impide formular conclusiones sobre exactitud de segmentación o detección clínica.
+
+\section{Resultados}
+\subsection{Comparación global de PSNR y SSIM}
+Los resultados promedio documentados sobre los 152 cortes de validación evidencian un comportamiento dependiente de la cantidad de proyecciones: con 10 vistas, la U-Net registró 28,95 dB de PSNR y 0,783 de SSIM, ligeramente por encima de CS+TV, que alcanzó 28,80 dB y 0,772, mientras que con 180 vistas CS+TV obtuvo 46,01 dB y 0,969 frente a 43,93 dB y 0,959 de la U-Net. La presentación también registra que CS+TV supera la PSNR de U-Net a partir de aproximadamente 50 vistas y su SSIM alrededor de 30, aunque la tabla completa por nivel no está disponible como archivo independiente en este paquete y, por tanto, se consignan de forma numérica únicamente los extremos documentados.
+
+\begin{table}[!t]\caption{Promedios reportados sobre 152 cortes de validación}
+\label{tab:metricas}\centering\footnotesize
+\begin{tabular}{ccrr}\toprule
+Vistas & Método & PSNR (dB) & SSIM \\\midrule
+10 & CS+TV & 28,80 & 0,772 \\
+10 & U-Net & 28,95 & 0,783 \\
+180 & CS+TV & 46,01 & 0,969 \\
+180 & U-Net & 43,93 & 0,959 \\\bottomrule
+\end{tabular}\end{table}
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.98\columnwidth,keepaspectratio]{09_GRAFICO_global_PSNR.png}
+\caption{PSNR global por paciente de la evaluación controlada para FBP, CS+TV y U-Net. Estos valores no corresponden a los promedios de 152 cortes de la Tabla~\ref{tab:metricas}.}
+\label{fig:metricas_controladas}
+\end{figure}
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.98\columnwidth,keepaspectratio]{10_GRAFICO_global_SSIM.png}
+\caption{SSIM global por paciente de la evaluación controlada, con escala fija; el conjunto experimental difiere del resumen de la Tabla~\ref{tab:metricas}.}
+\label{fig:ssim_controlada}
+\end{figure}
+
+La evolución general confirma que un incremento de vistas se asocia con mejores resultados en ambas estrategias, aunque la ventaja relativa cambia según la métrica y el nivel angular; por ello, no es apropiado escoger un único método ganador ni equiparar los indicadores globales con la conservación del detalle anatómico. Las Figs.~\ref{fig:metricas_controladas} y \ref{fig:ssim_controlada} presentan las curvas de una evaluación controlada que utiliza promedios por paciente y escala fija, de modo que sus valores absolutos no deben confundirse con los promedios de los 152 cortes de la Tabla~\ref{tab:metricas}, procedentes de una evaluación previamente documentada. En los experimentos preliminares de FBP se observaron artefactos lineales particularmente visibles con submuestreo severo, mientras que la regularización redujo su intensidad a costa de una posible pérdida de textura y bordes finos.
+
+\subsection{Reconstrucciones y análisis de nódulos}
+Para representar la evolución del procesamiento se contemplan las matrices de reconstrucción de CS+TV y U-Net en las 13 condiciones angulares, que deben mostrarse con un mismo corte y ventanas de visualización comparables; la interpretación se centra en la progresión de los artefactos, el suavizado y la estabilidad de las estructuras torácicas, sin deducir fidelidad a partir de la sola nitidez aparente. Los montajes incorporados en este informe corresponden al caso LIDC-IDRI-0257, mientras que el estudio visual de nódulos del caso LIDC-IDRI-0337 formó parte de la presentación del proyecto; al no disponer aquí de sus recortes originales anotados, no se presenta una comparación cuantitativa de contornos de ese nódulo. En consecuencia, la evidencia visual de las Figs.~\ref{fig:13niveles} y \ref{fig:13niveles_unet} se interpreta como reconstrucción anatómica general y la evaluación de región de interés se describe separadamente, sin asignar a una estructura visible la condición de nódulo confirmado.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.94\columnwidth,keepaspectratio]{07_Montaje_CS_TV_13_niveles.png}
+\caption{Reconstrucciones CS+TV del caso LIDC-IDRI-0257 en los 13 niveles angulares de 10 a 180 vistas.}
+\label{fig:13niveles}
+\end{figure}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.94\columnwidth,keepaspectratio]{08_Montaje_U_Net_13_niveles.png}
+\caption{Reconstrucciones U-Net del mismo caso LIDC-IDRI-0257 en los 13 niveles angulares, utilizando su imagen de referencia.}
+\label{fig:13niveles_unet}
+\end{figure}
+
+Las Figs.~\ref{fig:13niveles} y \ref{fig:13niveles_unet} permiten observar un comportamiento distinto en las primeras condiciones angulares: la reconstrucción regularizada genera regiones más suavizadas y la U-Net presenta una recuperación más marcada de estructuras de alto contraste, aunque también modifica el aspecto de ciertas zonas respecto de la referencia. Estas diferencias son relevantes para la discusión anatómica, porque reducir las estrías no equivale necesariamente a reproducir el contorno exacto de un hallazgo; por esta razón se analizan también regiones de interés y no se infieren capacidades de detección clínica a partir de las imágenes globales.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.96\columnwidth,keepaspectratio]{11_GRAFICO_ROI_SSIM.png}
+\caption{SSIM local de las regiones de interés, promedio por paciente de la evaluación controlada. La comparación complementa las métricas globales, pero no sustituye un análisis con contornos radiológicos completos.}
+\label{fig:ssim_roi}
+\end{figure}
+
+\subsection{Ampliación angular exploratoria}
+En una etapa posterior se investigaron condiciones adicionales de 240, 360, 540, 720, 900 y 1.200 vistas para observar el comportamiento de los métodos fuera del rango inicial; estos ensayos se consideran complementarios y no se mezclan con los promedios de validación de 10--180 vistas, ya que las ejecuciones históricas incluyeron variantes del solucionador CS y diferencias de escala que requieren trazabilidad específica. Para la U-Net, las vistas superiores a 180 corresponden además a una extrapolación respecto de las condiciones angulares utilizadas durante su entrenamiento, motivo por el cual su respuesta no debe interpretarse como evidencia de generalización clínica. Las Figs.~\ref{fig:ampliacion_roi} y \ref{fig:ampliacion_roi_2} documentan específicamente FBP y CS+TV para parte de la ampliación y muestran que no se dispone de las imágenes U-Net correspondientes en esa comparación; esta ausencia impide extender a ese caso las conclusiones comparativas del intervalo de 10 a 180 vistas.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.94\columnwidth,keepaspectratio]{roi_ampliacion_parte_1.png}
+\caption{Regiones de interés reales, referencia, FBP y CS+TV, en 10, 90 y 180 proyecciones; primer grupo de niveles.}
+\label{fig:ampliacion_roi}
+\end{figure}
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.94\columnwidth,keepaspectratio]{roi_ampliacion_parte_2.png}
+\caption{Continuación de la comparación real de regiones de interés para 240, 360 y 900 vistas. La U-Net está marcada como no disponible en el archivo experimental; no se presentan inferencias para estos recortes.}
+\label{fig:ampliacion_roi_2}
+\end{figure}
+
+\section{Discusión crítica}
+La comparación cuantitativa muestra ventajas moderadas de U-Net bajo submuestreo intenso y un desempeño favorable de CS+TV cuando se dispone de mayor información angular, patrón compatible con las diferencias entre reconstrucción regularizada y corrección aprendida, aunque su interpretación requiere prudencia debido a la sensibilidad de las métricas a la normalización y al peso de los píxeles de fondo en una imagen torácica. Esta dificultad adquiere especial importancia al estudiar nódulos, puesto que una imagen globalmente similar puede presentar variaciones relevantes en una estructura pequeña y los modelos aprendidos pueden modificar texturas o contornos sin que ello se refleje proporcionalmente en PSNR o SSIM.
+
+Entre las limitaciones principales se encuentran el empleo de sinogramas sintéticos provenientes de imágenes ya reconstruidas, una geometría de haces paralelos que no reproduce la adquisición clínica divergente, la ausencia de un modelo físico completo de ruido y la posibilidad de \emph{inverse crime} cuando la proyección y la reconstrucción comparten discretizaciones; se añaden el tamaño reducido del entrenamiento inicial de U-Net, la coexistencia de versiones históricas y modulares de algoritmos y la falta de contornos completos para cuantificar la preservación local. En consecuencia, la reducción de vistas simuladas no equivale a una medición de dosis absorbida o efectiva, ni la mejora de similitud global permite atribuir superioridad diagnóstica a alguna de las estrategias estudiadas.
+
+\section{Conclusiones y trabajo futuro}
+El proyecto permitió organizar un flujo de procesamiento de TC basado en LIDC-IDRI, simular distintos grados de submuestreo angular e investigar la reconstrucción mediante FBP, CS+TV y U-Net, observándose que las condiciones angulares más restringidas afectan la estabilidad de las imágenes y que las ventajas entre las dos técnicas avanzadas dependen de la cantidad de proyecciones y del indicador utilizado. Sobre el conjunto de validación reportado, U-Net alcanzó una ligera ventaja a 10 vistas, mientras que CS+TV presentó valores superiores en los extremos altos del intervalo; sin embargo, la inspección de regiones con nódulos recuerda que la preservación anatómica no puede establecerse únicamente mediante métricas globales.
+
+Como continuación resulta prioritario verificar la identidad del motor histórico de CS y del \emph{checkpoint} de U-Net, auditar las escalas antes de reproducir las cifras completas por nivel, integrar las anotaciones XML para cuantificar las regiones de nódulos y ampliar la evaluación a pacientes independientes; posteriormente, el uso de geometrías de adquisición realistas, estadísticas de ruido y estudios con especialistas permitiría aproximar la metodología a preguntas clínicas sobre confiabilidad y eventual reducción de dosis.
+
+\printbibliography[title={Referencias}]
+\end{document}
